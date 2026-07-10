@@ -1,0 +1,822 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SV Shopping - End-to-End Fulfillment Simulator with Live Summary</title>
+    <style>
+        :root {
+            --gradient-primary: linear-gradient(135deg, #ff007f 0%, #7928ca 100%);
+            --gradient-secondary: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
+            --bg-dark: #0f172a;
+            --bg-card: #1e293b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: #334155;
+            --accent-neon: #00f2fe;
+            --accent-pink: #ff007f;
+            
+            /* Status Colors */
+            --clr-transit: #00f2fe;
+            --clr-pending: #f59e0b;
+            --clr-delivered: #10b981;
+            --clr-danger: #ef4444;
+        }
+
+        body {
+            font-family: 'Poppins', 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            margin: 0;
+            padding: 30px 20px;
+        }
+
+        .container {
+            max-width: 1450px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+        }
+
+        header {
+            text-align: center;
+            padding: 25px;
+            background: var(--gradient-primary);
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(255, 0, 127, 0.25);
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 2.2rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        header p {
+            color: #f1f5f9;
+            margin: 8px 0 0 0;
+            font-weight: 300;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 25px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.25);
+            border: 1px solid var(--border);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: var(--gradient-secondary);
+        }
+
+        .card.pink-top::before {
+            background: var(--gradient-primary);
+        }
+
+        h2 {
+            font-size: 1.4rem;
+            margin-top: 0;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .subtitle {
+            font-size: 0.88rem;
+            color: var(--text-muted);
+            margin-bottom: 20px;
+        }
+
+        /* Responsive Manifest Table */
+        .table-responsive {
+            overflow-x: auto;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        th, td {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.95rem;
+            vertical-align: middle;
+        }
+
+        th {
+            background-color: rgba(255, 255, 255, 0.03);
+            color: #fff;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.82rem;
+            letter-spacing: 0.5px;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+
+        tr:hover td {
+            background-color: rgba(255, 255, 255, 0.015);
+        }
+
+        .acc-badge {
+            color: var(--accent-neon);
+            font-family: monospace;
+            font-weight: 600;
+            background: rgba(0, 242, 254, 0.08);
+            padding: 3px 8px;
+            border-radius: 4px;
+        }
+
+        .pkg-count {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            border: 1px solid var(--border);
+        }
+
+        /* Status Metadata Layout */
+        .status-block {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .delivery-eta {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        /* Interactive Status Badges */
+        .status-badge {
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-block;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            width: max-content;
+        }
+
+        .status-badge.transit { background: rgba(0, 242, 254, 0.12); color: var(--clr-transit); border: 1px solid rgba(0, 242, 254, 0.3); }
+        .status-badge.transit:hover { background: rgba(0, 242, 254, 0.25); box-shadow: 0 0 12px rgba(0, 242, 254, 0.4); transform: scale(1.03); }
+
+        .status-badge.pending { background: rgba(245, 158, 11, 0.12); color: var(--clr-pending); border: 1px solid rgba(245, 158, 11, 0.3); }
+        .status-badge.pending:hover { background: rgba(245, 158, 11, 0.25); box-shadow: 0 0 12px rgba(245, 158, 11, 0.4); transform: scale(1.03); }
+
+        .status-badge.delivered { background: rgba(16, 185, 129, 0.12); color: var(--clr-delivered); border: 1px solid rgba(16, 185, 129, 0.3); }
+        .status-badge.delivered:hover { background: rgba(16, 185, 129, 0.25); box-shadow: 0 0 12px rgba(16, 185, 129, 0.4); transform: scale(1.03); }
+
+        /* Delete Action Button */
+        .btn-delete {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--clr-danger);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-delete:hover {
+            background: var(--clr-danger);
+            color: #fff;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);
+        }
+
+        /* Shopping Catalog Grid Layout */
+        .shop-layout {
+            display: grid;
+            grid-template-columns: 2.2fr 1fr;
+            gap: 25px;
+        }
+
+        @media (max-width: 992px) {
+            .shop-layout { grid-template-columns: 1fr; }
+        }
+
+        /* Controls Panel for Catalog Search */
+        .catalog-controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .catalog-search {
+            flex: 1;
+        }
+
+        /* 100 Item Scrollable Box */
+        .shopping-container-scroll {
+            max-height: 660px;
+            overflow-y: auto;
+            padding-right: 8px;
+            margin-right: -8px;
+        }
+
+        .shopping-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 15px;
+        }
+
+        .product-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: border-color 0.2s, transform 0.2s;
+        }
+
+        .product-card:hover {
+            border-color: var(--accent-neon);
+            transform: translateY(-2px);
+        }
+
+        .product-img {
+            width: 100%;
+            height: 120px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            background-color: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .product-info h4 {
+            margin: 0 0 4px 0;
+            font-size: 0.9rem;
+            color: #fff;
+            line-height: 1.3;
+        }
+
+        .product-info p {
+            margin: 0 0 10px 0;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .product-action {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: auto;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255,255,255,0.04);
+        }
+
+        .price-tag {
+            font-weight: 700;
+            color: var(--accent-neon);
+            font-size: 0.95rem;
+        }
+
+        /* Checkbox selectors for ordering items */
+        .shop-checkbox {
+            width: 20px;
+            height: 20px;
+            accent-color: var(--accent-pink);
+            cursor: pointer;
+        }
+
+        /* Order Box Forms */
+        .form-group {
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        input[type="text"], select {
+            width: 100%;
+            padding: 12px;
+            background: #0f172a;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-sizing: border-box;
+            font-size: 0.95rem;
+            color: white;
+            transition: border-color 0.2s;
+        }
+
+        input[type="text"]:focus, select:focus {
+            outline: none;
+            border-color: var(--accent-pink);
+        }
+
+        /* Live Order Summary Box styling */
+        .order-summary-box {
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 0, 127, 0.25);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+
+        .summary-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            color: var(--accent-pink);
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
+        }
+
+        .summary-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            margin-bottom: 6px;
+        }
+
+        .summary-row.total {
+            border-top: 1px solid var(--border);
+            padding-top: 8px;
+            margin-top: 8px;
+            font-weight: bold;
+            font-size: 1.05rem;
+            color: #fff;
+        }
+
+        .btn {
+            background: var(--gradient-primary);
+            color: white;
+            border: none;
+            padding: 14px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            font-size: 1rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 5px 15px rgba(255, 0, 127, 0.25);
+            transition: opacity 0.2s;
+        }
+
+        .btn:hover { opacity: 0.9; }
+
+        /* Sidebar Slide-out Drawer Panel */
+        .drawer-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(4px);
+            z-index: 100;
+            display: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .package-drawer {
+            position: fixed;
+            top: 0;
+            right: -460px;
+            width: 420px;
+            height: 100%;
+            background: #1e293b;
+            box-shadow: -10px 0 35px rgba(0,0,0,0.6);
+            z-index: 101;
+            padding: 30px;
+            box-sizing: border-box;
+            border-left: 3px solid var(--accent-neon);
+            transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow-y: auto;
+        }
+
+        .package-drawer.open { right: 0; }
+
+        .drawer-close {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid var(--border);
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            float: right;
+            font-weight: 600;
+        }
+        .drawer-close:hover { background: var(--accent-pink); border-color: var(--accent-pink); }
+
+        .package-meta {
+            margin: 25px 0;
+            background: rgba(0,0,0,0.22);
+            padding: 18px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+
+        .package-meta div { margin-bottom: 10px; font-size: 0.95rem; }
+        .package-meta div:last-child { margin-bottom: 0; }
+
+        /* Step Timeline Flows */
+        .timeline { position: relative; padding-left: 30px; margin-top: 20px; }
+        .timeline::before { content: ''; position: absolute; left: 9px; top: 5px; width: 2px; height: 85%; background: var(--border); }
+        .timeline-step { position: relative; margin-bottom: 25px; }
+        .timeline-step::before { content: ''; position: absolute; left: -26px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-muted); border: 2px solid #1e293b; }
+        .timeline-step.completed::before { background: var(--accent-neon); box-shadow: 0 0 8px var(--accent-neon); }
+        .timeline-step.current::before { background: var(--accent-pink); box-shadow: 0 0 8px var(--accent-pink); }
+        .step-title { font-weight: 600; font-size: 0.95rem; }
+        .step-time { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>SV Shopping</h1>
+        <p>Shop everyday, Everyday Okay</p>
+    </header>
+
+    <!-- SECTION 1: Active Tracking Queue Dashboard -->
+    <div class="card">
+        <h2>📋 Live Customer Dispatch Queue</h2>
+        <div class="subtitle">Showing active simulation tracking profiles. Each customer has exactly 1 consolidated package assigned. Use the actions panel to remove elements.</div>
+        
+        <div class="table-responsive">
+            <table id="manifestTable">
+                <thead>
+                    <tr>
+                        <th>Customer Name</th>
+                        <th>Order Ref</th>
+                        <th>Parcel Allocation</th>
+                        <th>Destination Node</th>
+                        <th>Fulfillment & Estimated Delivery</th>
+                        <th style="text-align: center;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Generated rows loaded via JS object below -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- SECTION 2: Interactive Shopping List & Order Gateway -->
+    <div class="shop-layout">
+        <!-- Catalog List -->
+        <div class="card pink-top">
+            <h2>🛒 Comprehensive Inventory Master List (100 Items Available)</h2>
+            <div class="subtitle">Search and batch items to purchase below to package together.</div>
+            
+            <!-- Filter Utilities Controls Panel -->
+            <div class="catalog-controls">
+                <input type="text" id="catalogSearch" class="catalog-search" placeholder="🔍 Search through the 100 warehouse SKUs instantly..." oninput="filterCatalog()">
+                <select id="catalogCategory" style="width: 200px;" onchange="filterCatalog()">
+                    <option value="ALL">All Categories</option>
+                    <option value="Electronics">Electronics</option>
+                    <option value="Apparel">Apparel</option>
+                    <option value="Office">Office Supplies</option>
+                    <option value="Home">Home & Living</option>
+                    <option value="Fitness">Fitness & Outdoors</option>
+                </select>
+            </div>
+
+            <!-- Scrollable List Wrapper Box -->
+            <div class="shopping-container-scroll">
+                <div class="shopping-grid" id="catalogGrid">
+                    <!-- 100 items with unique pictures injected dynamically via JavaScript loop below -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Checkout Gateway with Dynamic Summary -->
+        <div class="card pink-top" style="height: fit-content;">
+            <h2>📦 Process New Order</h2>
+            <div class="subtitle">Create a dynamic client profile entry. Selected items will pack into a single shipment.</div>
+            
+            <form id="orderForm" onsubmit="createNewOrder(event)">
+                <div class="form-group">
+                    <label for="custName">Customer Full Name</label>
+                    <input type="text" id="custName" placeholder="e.g. Jhon Reyel" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="shippingNode">Destination Shipping Node</label>
+                    <select id="shippingNode" onchange="updateSummary()" required>
+                        <option value="Main Sorting Bay">Main Sorting Bay</option>
+                        <option value="Regional Hub B-77">Regional Hub B-77</option>
+                        <option value="Metro Delivery Fleet">Metro Delivery Fleet</option>
+                        <option value="Inbound Port Checkpoint">Inbound Port Checkpoint</option>
+                    </select>
+                </div>
+
+                <!-- LIVE ORDER SUMMARY MODULE -->
+                <div class="order-summary-box">
+                    <div class="summary-title">📋 Live Order Summary</div>
+                    <div class="summary-row">
+                        <span style="color: var(--text-muted);">Items Selected:</span>
+                        <span id="summaryCount" style="font-weight: 600; color: #fff;">0 Items</span>
+                    </div>
+                    <div class="summary-row">
+                        <span style="color: var(--text-muted);">Delivery Node:</span>
+                        <span id="summaryDestination" style="font-weight: 600; color: var(--accent-neon);">Main Sorting Bay</span>
+                    </div>
+                    <div class="summary-row total">
+                        <span>Total Amount:</span>
+                        <span id="summaryTotal" style="color: #10b981;">$0.00</span>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn">Place Live Simulator Order</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Dynamic Router Drawer Overlay -->
+<div class="drawer-overlay" id="drawerOverlay" onclick="closePackageDrawer()"></div>
+<div class="package-drawer" id="packageDrawer">
+    <button class="drawer-close" onclick="closePackageDrawer()">✕ Close</button>
+    <h2 style="margin-top: 10px; color: var(--accent-neon);">📦 Package Router Node</h2>
+    <hr style="border: 0; border-top: 1px solid var(--border); margin: 20px 0;">
+
+    <div class="package-meta">
+        <div><strong>Account Target:</strong> <span id="dwName" style="color: #fff;">-</span></div>
+        <div><strong>Tracking ID:</strong> <span id="dwId" class="acc-badge">-</span></div>
+        <div><strong>Current Region:</strong> <span id="dwLoc">-</span></div>
+        <div><strong>Target ETA:</strong> <span id="dwEta" style="color: #fff; font-weight: 600;">-</span></div>
+        <div><strong>Configuration:</strong> <span style="color: #10b981; font-weight: 600;">1 Unified Package Only</span></div>
+    </div>
+
+    <h3 style="font-size: 1.1rem; color: #fff; margin-bottom: 15px;">Tracking Milestones</h3>
+    <div class="timeline" id="dwTimeline"></div>
+</div>
+
+<script>
+    // Core Seed Master Manifest Payload
+    const orderManifest = [
+        { name: "Sarah Jenkins", id: "SV-90812", pkg: "1 Package", node: "Regional Hub B-77", status: "In Transit", eta: "Today at 4:30 PM", style: "transit" },
+        { name: "Michael Chen", id: "SV-74119", pkg: "1 Package", node: "Sorting Center Terminal 4", status: "Pending Allocation", eta: "Tomorrow by 12:00 PM", style: "pending" },
+        { name: "Amara Okafor", id: "SV-88301", pkg: "1 Package", node: "Metro Delivery Fleet", status: "In Transit", eta: "Today at 2:15 PM", style: "transit" },
+        { name: "David Miller", id: "SV-10495", pkg: "1 Package", node: "Residential Lockers Node A", status: "Delivered", eta: "Delivered Yesterday", style: "delivered" },
+        { name: "Elena Rostova", id: "SV-55421", pkg: "1 Package", node: "Inbound Port Checkpoint", status: "Pending Allocation", eta: "Friday, Jul 10", style: "pending" },
+        { name: "Marcus Thompson", id: "SV-63200", pkg: "1 Package", node: "Distribution Center Facility 9", status: "In Transit", eta: "Tomorrow by 6:00 PM", style: "transit" },
+        { name: "Priya Patel", id: "SV-41196", pkg: "1 Package", node: "Front Desk / Handover", status: "Delivered", eta: "Delivered Today at 9:15 AM", style: "delivered" },
+        { name: "John Reyes", id: "SV-29984", pkg: "1 Package", node: "Main Sorting Bay", status: "Pending Allocation", eta: "Thursday, Jul 9", style: "pending" },
+        { name: "Sofia Gabor", id: "SV-15632", pkg: "1 Package", node: "Outbound Freight Network", status: "In Transit", eta: "Friday, Jul 10", style: "transit" },
+        { name: "Liam O'Connor", id: "SV-33871", pkg: "1 Package", node: "Parcel Drop Box 12", status: "Delivered", eta: "Delivered on Jul 6", style: "delivered" }
+    ];
+
+    const warehouseCatalog = [];
+    const categories = ["Electronics", "Apparel", "Office", "Home", "Fitness"];
+    
+    const productTypes = {
+        "Electronics": [
+            { type: "Smart Watch", img: "https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=300&q=80" },
+            { type: "Wireless Earbuds", img: "https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=300&q=80" },
+            { type: "Charger Dock", img: "https://images.unsplash.com/photo-1622445262465-2481c4574875?w=300&q=80" },
+            { type: "Mechanical Keyboard", img: "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=300&q=80" },
+            { type: "Gaming Mouse", img: "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=300&q=80" }
+        ],
+        "Apparel": [
+            { type: "Running Shoes", img: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=300&q=80" },
+            { type: "Classic Hoodie", img: "https://images.unsplash.com/photo-1556821840-3a63f95609a7?w=300&q=80" },
+            { type: "Windbreaker Jacket", img: "https://images.unsplash.com/photo-1548883354-7622d03aca27?w=300&q=80" }
+        ],
+        "Office": [
+            { type: "Hardcover Notebook", img: "https://images.unsplash.com/photo-1531346878377-a5be20888e57?w=300&q=80" },
+            { type: "Premium Gel Pens", img: "https://images.unsplash.com/photo-1583485088034-697b5bc54ccd?w=300&q=80" },
+            { type: "Leather Desk Mat", img: "https://images.unsplash.com/photo-1632292224971-0d45778bd364?w=300&q=80" }
+        ],
+        "Home": [
+            { type: "Ceramic Coffee Mug", img: "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=300&q=80" },
+            { type: "Insulated Water Flask", img: "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=300&q=80" },
+            { type: "Aroma Diffuser", img: "https://images.unsplash.com/photo-1602928321679-560bb453f190?w=300&q=80" }
+        ],
+        "Fitness": [
+            { type: "Eco Yoga Mat", img: "https://images.unsplash.com/photo-1592432678016-e910b452f9a2?w=300&q=80" },
+            { type: "Neoprene Dumbbells", img: "https://images.unsplash.com/photo-1638536532686-d610adfc8e5c?w=300&q=80" }
+        ]
+    };
+
+    // Generating 100 unique data entries
+    for (let i = 1; i <= 100; i++) {
+        const cat = categories[i % categories.length];
+        const variants = productTypes[cat];
+        const variant = variants[i % variants.length];
+        const codeNum = 1000 + i;
+        
+        warehouseCatalog.push({
+            name: `${variant.type} V-${i}`,
+            sku: `${cat.substring(0,3).toUpperCase()}-${codeNum}`,
+            category: cat,
+            price: (10 + (i * 2.50)).toFixed(2),
+            img: variant.img
+        });
+    }
+
+    function renderTable() {
+        const tableBody = document.querySelector('#manifestTable tbody');
+        tableBody.innerHTML = '';
+        orderManifest.forEach((data, index) => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td><strong>${data.name}</strong></td>
+                <td><span class="acc-badge">${data.id}</span></td>
+                <td><span class="pkg-count">${data.pkg}</span></td>
+                <td><span style="color: var(--text-muted);">${data.node}</span></td>
+                <td>
+                    <div class="status-block">
+                        <span class="status-badge ${data.style}" onclick="openPackageDrawer(${index})">${data.status}</span>
+                        <span class="delivery-eta">📅 ${data.eta}</span>
+                    </div>
+                </td>
+                <td style="text-align: center;">
+                    <button class="btn-delete" onclick="deleteOrder(${index})">🗑️ Delete</button>
+                </td>
+            `;
+            tableBody.appendChild(row);
+        });
+    }
+
+    // FUNCTION TO LIVE DELETE AN ACTIVE SHIPMENT ENTRY
+    function deleteOrder(index) {
+        const targetName = orderManifest[index].name;
+        if (confirm(`Are you sure you want to remove the order profile for ${targetName}?`)) {
+            orderManifest.splice(index, 1);
+            renderTable();
+        }
+    }
+
+    function renderCatalog(itemsToRender) {
+        const catalogGrid = document.getElementById('catalogGrid');
+        catalogGrid.innerHTML = '';
+        
+        itemsToRender.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'product-card';
+            card.innerHTML = `
+                <img src="${item.img}" alt="${item.name}" class="product-img" loading="lazy">
+                <div class="product-info">
+                    <h4>${item.name}</h4>
+                    <p>SKU: ${item.sku} | <span style="color: var(--accent-pink); font-size: 0.72rem;">${item.category}</span></p>
+                </div>
+                <div class="product-action">
+                    <span class="price-tag">$${item.price}</span>
+                    <input type="checkbox" class="shop-checkbox" value="${item.name}" data-price="${item.price}" onchange="updateSummary()">
+                </div>
+            `;
+            catalogGrid.appendChild(card);
+        });
+    }
+
+    function updateSummary() {
+        const checkboxes = document.querySelectorAll('.shop-checkbox:checked');
+        const selectedDestination = document.getElementById('shippingNode').value;
+        
+        let subtotal = 0;
+        checkboxes.forEach(cb => {
+            subtotal += parseFloat(cb.getAttribute('data-price'));
+        });
+
+        const totalAmount = subtotal > 0 ? (subtotal * 1.085).toFixed(2) : "0.00";
+
+        document.getElementById('summaryCount').innerText = `${checkboxes.length} Item${checkboxes.length !== 1 ? 's' : ''}`;
+        document.getElementById('summaryDestination').innerText = selectedDestination;
+        document.getElementById('summaryTotal').innerText = `$${totalAmount}`;
+    }
+
+    function filterCatalog() {
+        const query = document.getElementById('catalogSearch').value.toLowerCase();
+        const selectedCat = document.getElementById('catalogCategory').value;
+        
+        const filtered = warehouseCatalog.filter(item => {
+            const matchesSearch = item.name.toLowerCase().includes(query) || item.sku.toLowerCase().includes(query);
+            const matchesCat = selectedCat === "ALL" || item.category === selectedCat;
+            return matchesSearch && matchesCat;
+        });
+        
+        renderCatalog(filtered);
+    }
+
+    function createNewOrder(event) {
+        event.preventDefault();
+        
+        const checkedItems = document.querySelectorAll('.shop-checkbox:checked');
+        if(checkedItems.length === 0) {
+            alert("⚠️ Outbound Error: Choose at least 1 item out of the 100 available to form the consolidated package shipment bundle!");
+            return;
+        }
+
+        const nameInput = document.getElementById('custName').value.trim();
+        const nodeInput = document.getElementById('shippingNode').value;
+        const randomID = "SV-" + Math.floor(10000 + Math.random() * 90000);
+
+        const newOrderObj = {
+            name: nameInput,
+            id: randomID,
+            pkg: "1 Package",
+            node: nodeInput,
+            status: "Pending Allocation",
+            eta: "In 2-3 Business Days",
+            style: "pending"
+        };
+
+        orderManifest.unshift(newOrderObj);
+        renderTable();
+
+        document.getElementById('orderForm').reset();
+        checkedItems.forEach(box => box.checked = false);
+        updateSummary();
+        
+        alert(`🎉 Success! Simulated Order processed for ${nameInput}. 1 Shipment profile added cleanly at the top of the tracking database.`);
+    }
+
+    function openPackageDrawer(index) {
+        const item = orderManifest[index];
+        if (!item) return;
+        
+        document.getElementById('dwName').innerText = item.name;
+        document.getElementById('dwId').innerText = item.id;
+        document.getElementById('dwLoc').innerText = item.node;
+        document.getElementById('dwEta').innerText = item.eta;
+
+        const timelineBox = document.getElementById('dwTimeline');
+        let timelineHTML = '';
+
+        if(item.status === "Delivered") {
+            timelineHTML = `
+                <div class="timeline-step completed"><div class="step-title">Order Received & Processed</div></div>
+                <div class="timeline-step completed"><div class="step-title">In Transit via Delivery Network</div></div>
+                <div class="timeline-step current"><div class="step-title">Successfully Delivered</div><div class="step-time">${item.eta}</div></div>
+            `;
+        } else if(item.status === "In Transit") {
+            timelineHTML = `
+                <div class="timeline-step completed"><div class="step-title">Order Received & Processed</div></div>
+                <div class="timeline-step current"><div class="step-title">In Transit via Delivery Network</div><div class="step-time">Target delivery details: ${item.eta}.</div></div>
+                <div class="timeline-step"><div class="step-title">Out for Final Delivery Tier</div></div>
+            `;
+        } else {
+            timelineHTML = `
+                <div class="timeline-step current"><div class="step-title">Order Approved & Documented</div><div class="step-time">Awaiting allocation. Expected fulfillment target: ${item.eta}.</div></div>
+                <div class="timeline-step"><div class="step-title">In Transit via Delivery Network</div></div>
+                <div class="timeline-step"><div class="step-title">Out for Final Delivery Tier</div></div>
+            `;
+        }
+        timelineBox.innerHTML = timelineHTML;
+
+        const overlay = document.getElementById('drawerOverlay');
+        const drawer = document.getElementById('packageDrawer');
+        
+        if(item.style === 'delivered') drawer.style.borderLeftColor = 'var(--clr-delivered)';
+        if(item.style === 'transit') drawer.style.borderLeftColor = 'var(--clr-transit)';
+        if(item.style === 'pending') drawer.style.borderLeftColor = 'var(--clr-pending)';
+
+        overlay.style.display = 'block';
+        setTimeout(() => {
+            overlay.style.opacity = '1';
+            drawer.classList.add('open');
+        }, 10);
+    }
+
+    function closePackageDrawer() {
+        const overlay = document.getElementById('drawerOverlay');
+        const drawer = document.getElementById('packageDrawer');
+        drawer.classList.remove('open');
+        overlay.style.opacity = '0';
+        setTimeout(() => { overlay.style.display = 'none'; }, 300);
+    }
+
+    renderTable();
+    renderCatalog(warehouseCatalog);
+</script>
+</body>
+</html>
